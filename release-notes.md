@@ -1,6 +1,6 @@
 # TwinPush Android SDK Release Notes
 
-## v3.10.0 - Unreleased
+## v3.10.1 - 2026-12-04
 
 * Removed the `secure-preferences-lib` and `aes-crypto` dependencies.
 * Added `google-nocbc` and `full-nocbc`. Both use the same AES-GCM store and omit the legacy CBC reader and `StringEncrypter` utility.
