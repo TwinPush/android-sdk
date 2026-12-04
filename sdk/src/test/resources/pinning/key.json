@@ -1,0 +1,7 @@
+{
+  "format": "twinpush-pinning-key-v1",
+  "environment": "test:push.example.test",
+  "algorithm": "RS256",
+  "key_id": "6e55c805757706a3d8da2c6e30e623855e3ae82ae6b577e8e71dcddc342f92a2",
+  "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvxJT+W0S5PK7n1RCeUeA\nE6afLPsB6ZD0Cq0tFzoaL+0gnyd8qqKTTiCWXeD6AeMnFTMJbj2zQPGBajzkHwxv\nLem3XZZmSJcjcsSpoLsHwUGnc8e8KYUTTVGJ+lK+mOC4xoLeh+g3+f3SExLO4q0r\ntNZnWCaGTgphy8wo/vfRCIDzbmxRTx6U1TQDJ408LkFqMkpRhIyED44YW0QGOGJ2\n8DeoUDKbrEQEz8IKOw86ZUAgziECNlza0LRBWX7JA8If/rXtrMUTo0efLSjkSNTk\nqjq5Jl8wcyrx6CsAs5TZeoCWCGBe9LtISPfTtI/FHrO83+SbpQYtFCeceFelTjT7\nCQIDAQAB\n-----END PUBLIC KEY-----\n"
+}

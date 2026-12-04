@@ -1,0 +1,13 @@
+{
+  "format": "twinpush-certificate-pins-v1",
+  "environment": "test:push.example.test",
+  "algorithm": "RS256",
+  "key_id": "6e55c805757706a3d8da2c6e30e623855e3ae82ae6b577e8e71dcddc342f92a2",
+  "version": 2,
+  "valid_until": "2030-01-01T00:00:00Z",
+  "pins": [
+    "sha256/EVB6Di9eadXfpApiob17buV+a82FxnybhDGzb/8hxDc=",
+    "sha256/y6BrVzb69n5UsHtWHq6UOV53TFF6fZEKVDaeEmPM+9Q="
+  ],
+  "signature": "Y9OES6N2IXJZIHe8sY0RntuCQOyqLz0xyhRV/MuMTAc4m75dUWD+ybU3+LszEZtbY+Lw7yfG2GqYrwXRXd3gi9wXZ+GgA60sMQgwwymsagBpXYfUyFm8HOnPvFThQh8FYVq8I0YMY6My4PgSca6rSPgJJyDd9hu/S+FXQ+Nld5uG0i5aEXtIKvMzYqmMghmlsN9iBAe+9zkaGoKdBNoJZ3XlCTZi3T0Co1FJ4nxTOLuVNj83AusJ5OpGZXw0X5e/jeeufyo6+KG/vXAhaGvSMaLOkGKv8GaBkLtuFbTqn9kAbLdZt87JOIwqXX3EKIRkiXvYBq9CJyj2GzahKOkleQ=="
+}
