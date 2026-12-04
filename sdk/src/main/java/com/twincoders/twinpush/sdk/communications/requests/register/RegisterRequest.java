@@ -2,9 +2,7 @@ package com.twincoders.twinpush.sdk.communications.requests.register;
 
 import com.twincoders.twinpush.sdk.communications.requests.TwinPushTokenRequest;
 import com.twincoders.twinpush.sdk.entities.RegistrationInfo;
-import com.twincoders.twinpush.sdk.logging.Ln;
 
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -65,27 +63,20 @@ public class RegisterRequest extends TwinPushTokenRequest {
 	
 	@Override
 	protected void onSuccess(JSONObject response) {
-		String deviceAlias = null;
-		String deviceId = null;
+		String deviceId;
+		String deviceAlias;
 		try {
-			JSONArray objectArray = response.getJSONArray(RESPONSE_OBJECTS_KEY);
-			JSONObject deviceObject = objectArray.getJSONObject(0);
-			try {
-				if (!deviceObject.isNull(RESPONSE_DEVICE_ALIAS_KEY)) {
-					deviceAlias = deviceObject.getString(RESPONSE_DEVICE_ALIAS_KEY);
-				}
-			} catch (JSONException e) {
-				Ln.w(e, "Could not find field %1$s on response", RESPONSE_DEVICE_ALIAS_KEY);
+			JSONObject device = response.getJSONArray(RESPONSE_OBJECTS_KEY).getJSONObject(0);
+			Object id = device.get(RESPONSE_DEVICE_ID_KEY);
+			if (!(id instanceof String || id instanceof Number) || id.toString().trim().isEmpty()) {
+				throw new JSONException("Missing or invalid device ID in registration response");
 			}
-			try {
-				deviceId = deviceObject.getString(RESPONSE_DEVICE_ID_KEY);
-			} catch (JSONException e) {
-				Ln.w(e, "Could not find field %1$s on response", RESPONSE_DEVICE_ID_KEY);
-			}
+			deviceId = id.toString();
+			deviceAlias = device.isNull(RESPONSE_DEVICE_ALIAS_KEY) ? null : device.getString(RESPONSE_DEVICE_ALIAS_KEY);
 		} catch (JSONException e) {
-			Ln.w(e, "Could obtain device object on response");
+			getListener().onError(e);
+			return;
 		}
-		
 		getListener().onRegistrationSuccess(deviceId, deviceAlias);
 	}
 	
