@@ -1,8 +1,8 @@
 apply plugin: 'com.android.library'
 apply plugin: 'maven-publish'
 
-def libraryVersion = '3.9.1'
-def libraryVersionCode = 30901
+def libraryVersion = '3.10.0'
+def libraryVersionCode = 31000
 def libraryGroupId = 'com.github.twinpush'
 def sdkArtifacts = [
         full: 'full', google: 'google',

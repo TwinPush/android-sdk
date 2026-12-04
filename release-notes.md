@@ -1,5 +1,21 @@
 # TwinPush Android SDK Release Notes
 
+## v3.10.0 - Unreleased
+
+* The `google` and `full` artifacts now store registration and settings with AES-GCM and an Android Keystore key. Existing preferences are migrated on first access, including the device ID and alias. The SDK no longer depends on `secure-preferences-lib` or `aes-crypto`. CBC is used to read the old preferences during migration.
+* Added `google-nocbc` and `full-nocbc` for fresh installations and devices that have already migrated. Both use the same AES-GCM store as their counterparts and omit the SDK’s legacy CBC reader and `StringEncrypter` utility.
+* Calling `register()` without an alias now saves the alias returned by TwinPush. It is available through `getDeviceAlias()` and the registration listener.
+* Raised the minimum Android version from API 23 to API 24 (Android 7.0).
+
+Updated dependencies
+
+* Firebase Messaging from 25.1.3 to 26.0.2.
+* Huawei AGConnect Remote Config from 1.9.6.300 to 1.9.6.301 in the `full` SDK variant.
+* Huawei AGConnect Core from 1.9.5.302 to 1.9.6.300 in the demo app.
+* Gradle from 9.8.0 to 9.9.3.
+* Robolectric from 4.17 to 4.18.1 for unit tests.
+* Added AndroidX Test Runner 1.7.0 for instrumented tests.
+
 ## v3.9.1 - 2026-09-27
 
 * Implemented optional dynamic certificate pinning, configured through `TwinPushOptions.certificatePinningKey`, with automatic retrieval and caching of verified certificate pins.

@@ -93,12 +93,12 @@ Include this dependency in your module level `build.gradle` file to reference th
 ```groovy
 dependencies {
     // Standard version: includes Firebase and Huawei HMS
-    implementation 'com.github.twinpush.android-sdk:full:3.9.1'
+    implementation 'com.github.twinpush.android-sdk:full:3.10.0'
     
     // OR
     
     // Google version: includes Firebase ONLY (Use this to avoid Huawei libraries import)
-    implementation 'com.github.twinpush.android-sdk:google:3.9.1'
+    implementation 'com.github.twinpush.android-sdk:google:3.10.0'
 }
 ```
 
@@ -118,8 +118,7 @@ Inside the _application_ node include the following services. Note that `TpHmsMe
     </intent-filter>
 </service>
 
-<!-- Huawei Messaging Service (ONLY for Standard variant) -->
-<!-- Omit this if you are using the 'android-sdk-google' dependency -->
+<!-- Huawei Messaging Service (full versions only) -->
 <service android:name="com.twincoders.twinpush.sdk.services.TpHmsMessageService"
     android:exported="false">
     <intent-filter>
@@ -766,3 +765,16 @@ An example resources file could be as following (e.g. `res/values/firebase.xml`)
 **Note:** If your project is not using any `google-services.json` file for other Google services (as Google Maps or Analytics) you will need to ensure that the following line **is not present** in your module gradle file:
 
 	apply plugin: 'com.google.gms.google-services'
+
+### CBC-free artifacts
+
+Earlier SDK versions used AES in Cipher Block Chaining (CBC) mode to encrypt preferences on the device. Starting with 3.10.0, all variants store preferences with AES-GCM. The `-nocbc` artifacts remove CBC from the SDK by omitting the legacy reader and the `StringEncrypter` utility.
+
+| Push services | With CBC migration | AES-GCM only |
+| --- | --- | --- |
+| Firebase | `com.github.twinpush.android-sdk:google:{version}` | `com.github.twinpush.android-sdk:google-nocbc:{version}` |
+| Firebase and Huawei HMS | `com.github.twinpush.android-sdk:full:{version}` | `com.github.twinpush.android-sdk:full-nocbc:{version}` |
+
+The `google` and `full` variants migrate older preferences on first access. Devices that have already migrated keep their device ID, alias and settings when switching to `-nocbc`.
+
+On a direct upgrade from a version before 3.10.0 to `-nocbc`, the SDK cannot read the old preferences. The next `register()` recovers the device ID and any alias returned if TwinPush recognizes the device by app, platform and UDID. A new registration gets a new device ID. Apps using a custom UDID should set the same value before calling `register()`.
