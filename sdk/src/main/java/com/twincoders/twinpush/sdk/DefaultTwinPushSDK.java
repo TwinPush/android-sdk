@@ -6,10 +6,11 @@ import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.sqlite.SQLiteException;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -29,7 +30,6 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.twincoders.twinpush.sdk.services.HmsStatus;
-import com.securepreferences.SecurePreferences;
 import com.twincoders.twinpush.sdk.communications.TwinPushRequestFactory;
 import com.twincoders.twinpush.sdk.communications.pinning.PinningRuntime;
 import com.twincoders.twinpush.sdk.communications.pinning.PinningController;
@@ -56,19 +56,14 @@ import com.twincoders.twinpush.sdk.services.LocationChangeReceiver;
 import com.twincoders.twinpush.sdk.services.RegistrationIntentReceiver;
 import com.twincoders.twinpush.sdk.services.SilentPushReceiver;
 import com.twincoders.twinpush.sdk.util.LastLocationFinder;
-import com.twincoders.twinpush.sdk.util.StringEncrypter;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.TreeMap;
 
 public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener {
 
     /* Constants */
-    private static final String PREF_FILE_NAME = "TwinPushPrefs";
     private static final String PREF_REGISTRATION_HASH = "REGISTRATION_HASH";
     private static final String PREF_REGISTRATION_MODE = "REGISTRATION_MODE";
     private static final String PREF_DEVICE_ID = "DEVICE_ID";
@@ -102,10 +97,6 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
     private OnRegistrationListener registrationListener = null;
 
     /* Properties */
-    private String deviceAlias = null;
-    private String deviceId = null;
-    private String apiKey = null;
-    private String appId = null;
     private volatile Exception setupValidationFailure;
 
     /* Listeners */
@@ -147,7 +138,7 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
                             RegistrationInfo.fromContext(getContext(), platform,
                                     getDeviceUDID(), newDeviceAlias, pushToken);
                     info.printLog();
-                    final String registrationHash = encrypt(info.toString());
+                    final String registrationHash = TwinPushPreferences.digest(info.toString());
                     if (!isDeviceRegistered() || !Strings.equals(registrationHash, getRegistrationHash())) {
                         Ln.d("Registration changed! Launching new registration request");
                         RegistrationMode registrationMode = getRegistrationMode();
@@ -179,17 +170,21 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
 
     @Override
     public void unregister() {
-        setDeviceId(null);
-        setDeviceAlias(null);
-        setRegistrationHash(null);
+        storeRegistration(null, null, null);
     }
 
     public void onRegistrationSuccess(@NonNull String deviceId, @NonNull RegistrationInfo info) {
-        setDeviceId(deviceId);
-        setDeviceAlias(deviceAlias);
-        setRegistrationHash(encrypt(info.toString()));
+        storeRegistration(deviceId, info.getDeviceAlias(), TwinPushPreferences.digest(info.toString()));
         Ln.i("Device successfully registered on TwinPush (deviceId:%s, alias:%s)", deviceId, info.getDeviceAlias());
         notifySuccess(info.getDeviceAlias());
+    }
+
+    private void storeRegistration(String deviceId, String alias, String hash) {
+        ContentValues values = new ContentValues();
+        values.put(PREF_DEVICE_ID, deviceId);
+        values.put(PREF_DEVICE_ALIAS, alias);
+        values.put(PREF_REGISTRATION_HASH, hash);
+        getPreferences().putAll(values);
     }
 
     private void launchRegistrationRequest(final RegistrationInfo info) {
@@ -391,9 +386,10 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
 
     public void startMonitoringLocationChanges(LocationPrecision precision) {
         Ln.i("Registering for location updates");
-        getSharedPreferences().edit().
-                putLong(PREF_LOCATION_MIN_UPDATE_TIME, precision.getMinUpdateTime()).
-                putInt(PREF_LOCATION_MIN_UPDATE_DISTANCE, precision.getMinUpdateDistance()).apply();
+        ContentValues values = new ContentValues();
+        values.put(PREF_LOCATION_MIN_UPDATE_TIME, precision.getMinUpdateTime());
+        values.put(PREF_LOCATION_MIN_UPDATE_DISTANCE, precision.getMinUpdateDistance());
+        getPreferences().putAll(values);
         setMonitoringLocationChanges(true);
         registerForLocationUpdates();
     }
@@ -427,11 +423,11 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
     }
 
     private void setMonitoringLocationChanges(boolean monitoring) {
-        getSharedPreferences().edit().putBoolean(PREF_MONITOR_LOCATION_CHANGES, monitoring).apply();
+        getPreferences().put(PREF_MONITOR_LOCATION_CHANGES, monitoring);
     }
 
     public boolean isMonitoringLocationChanges() {
-        return getSharedPreferences().getBoolean(PREF_MONITOR_LOCATION_CHANGES, false);
+        return getPreferences().getBoolean(PREF_MONITOR_LOCATION_CHANGES, false);
     }
 
     /* Use statistics */
@@ -502,51 +498,13 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
     }
 
     /* Storage */
-    private final Map<String, SharedPreferences> sharedPreferencesMap = new TreeMap<>();
+    private TwinPushPreferences preferences;
 
-    private SharedPreferences getSharedPreferences() {
-        return getSharedPreferences(PREF_FILE_NAME);
-    }
-
-    private SharedPreferences getSharedPreferences(String preferencesName) {
-        SharedPreferences prefs = sharedPreferencesMap.get(preferencesName);
-        if (prefs == null) {
-            prefs = new SecurePreferences(getContext(), "", String.format(Locale.ENGLISH, "%sSec", preferencesName));
-            SharedPreferences oldPrefs = getContext().getSharedPreferences(preferencesName, Context.MODE_PRIVATE);
-            // Check if old
-            if (!oldPrefs.getAll().isEmpty()) {
-                securePreferences(prefs, oldPrefs);
-            }
-            sharedPreferencesMap.put(preferencesName, prefs);
+    private synchronized TwinPushPreferences getPreferences() {
+        if (preferences == null) {
+            preferences = TwinPushPreferences.open(getContext());
         }
-        return prefs;
-    }
-
-    private void securePreferences(SharedPreferences securePreferences, SharedPreferences oldPrefs) {
-        // Migrates values stored in old preferences to secured preferences
-        SharedPreferences.Editor editor = securePreferences.edit();
-        if (!oldPrefs.getAll().isEmpty()) {
-            // Move everything over.
-            for (Map.Entry<String, ?> entry : oldPrefs.getAll().entrySet()) {
-                Object value = entry.getValue();
-
-                if (value instanceof String) {
-                    editor.putString(entry.getKey(), (String) value);
-                } else if (value instanceof Integer) {
-                    editor.putInt(entry.getKey(), (Integer) value);
-                } else if (value instanceof Long) {
-                    editor.putLong(entry.getKey(), (Long) value);
-                } else if (value instanceof Float) {
-                    editor.putFloat(entry.getKey(), (Float) value);
-                } else if (value instanceof Boolean) {
-                    editor.putBoolean(entry.getKey(), (Boolean) value);
-                }
-            }
-
-            editor.apply();
-            // Clear old prefs.
-            oldPrefs.edit().clear().apply();
-        }
+        return preferences;
     }
 
     /* Getters & Setters */
@@ -556,71 +514,39 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
 
     @Override
     public String getDeviceAlias() {
-        if (deviceAlias == null) {
-            deviceAlias = decrypt(getSharedPreferences().getString(PREF_DEVICE_ALIAS, null));
-        }
-        return deviceAlias;
-    }
-
-    private void setDeviceAlias(String deviceAlias) {
-        getSharedPreferences().edit().putString(PREF_DEVICE_ALIAS, encrypt(deviceAlias)).apply();
-        this.deviceAlias = deviceAlias;
+        return getPreferences().getString(PREF_DEVICE_ALIAS, null);
     }
 
     @Override
     public String getDeviceId() {
-        if (deviceId == null) {
-            deviceId = getSharedPreferences().getString(PREF_DEVICE_ID, null);
-        }
-        return deviceId;
-    }
-
-    private void setDeviceId(String deviceId) {
-        getSharedPreferences().edit().putString(PREF_DEVICE_ID, deviceId).apply();
-        this.deviceId = deviceId;
+        return getPreferences().getString(PREF_DEVICE_ID, null);
     }
 
     @Override
     public String getApiKey() {
-        if (apiKey == null) {
-            apiKey = getSharedPreferences().getString(PREF_TWINPUSH_API_KEY, null);
-        }
-        return apiKey;
-    }
-
-    private void setApiKey(String apiKey) {
-        getSharedPreferences().edit().putString(PREF_TWINPUSH_API_KEY, apiKey).apply();
-        this.apiKey = apiKey;
+        return getPreferences().getString(PREF_TWINPUSH_API_KEY, null);
     }
 
     public String getAppId() {
-        if (appId == null) {
-            appId = getSharedPreferences().getString(PREF_TWINPUSH_APP_ID, null);
-        }
-        return appId;
-    }
-
-    private void setAppId(String appId) {
-        getSharedPreferences().edit().putString(PREF_TWINPUSH_APP_ID, appId).apply();
-        this.appId = appId;
+        return getPreferences().getString(PREF_TWINPUSH_APP_ID, null);
     }
 
     public long getLocationMinUpdateTime() {
-        return getSharedPreferences().getLong(PREF_LOCATION_MIN_UPDATE_TIME, 0);
+        return getPreferences().getLong(PREF_LOCATION_MIN_UPDATE_TIME, 0);
     }
 
     public int getLocationMinUpdateDistance() {
-        return getSharedPreferences().getInt(PREF_LOCATION_MIN_UPDATE_DISTANCE, 0);
+        return getPreferences().getInt(PREF_LOCATION_MIN_UPDATE_DISTANCE, 0);
     }
 
     @Override
     public void setDeviceUDID(String deviceUDID) {
-        getSharedPreferences().edit().putString(PREF_DEVICE_UDID, deviceUDID).apply();
+        getPreferences().put(PREF_DEVICE_UDID, deviceUDID);
     }
 
     @SuppressLint("HardwareIds")
     private String getDeviceUDID() {
-        return getSharedPreferences().getString(PREF_DEVICE_UDID, Secure.getString(getContext().getContentResolver(), Secure.ANDROID_ID));
+        return getPreferences().getString(PREF_DEVICE_UDID, Secure.getString(getContext().getContentResolver(), Secure.ANDROID_ID));
     }
 
     private SetupCompletion setupCompletion;
@@ -646,19 +572,8 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
                 throw new IllegalArgumentException("subdomain or serverHost is required");
             String origin = options.serverHost != null ? options.serverHost : String.format(DEFAULT_HOST, options.subdomain);
             generation = controller.configure(options.certificatePinningKey, origin,
-                    options.twinPushAppId, options.twinPushApiKey, () -> {
-                        String previousApp = getAppId();
-                        if (Strings.notEmpty(previousApp) && !Strings.equals(options.twinPushAppId, previousApp)) unregister();
-                        setAppId(options.twinPushAppId);
-                        setApiKey(options.twinPushApiKey);
-                        setRegistrationMode(options.registrationMode);
-                        setPushAckEnabled(options.pushAckEnabled);
-                        setPreferredPlatform(options.preferredPlatform);
-                        setSilentReceiverClass(options.silentPushReceiverClass);
-                        setServerHost(options.serverHost);
-                        if (options.serverHost == null) setSubdomain(options.subdomain);
-                    });
-        } catch (IllegalArgumentException | IllegalStateException error) {
+                    options.twinPushAppId, options.twinPushApiKey, () -> storeOptions(options));
+        } catch (IllegalArgumentException | IllegalStateException | SQLiteException error) {
             setupValidationFailure = error;
             Ln.e("TwinPush Setup Error: %s", error.getMessage());
             if (listener != null) new Handler(Looper.getMainLooper()).post(() -> listener.onError(error));
@@ -673,6 +588,26 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
             setupCompletion.start();
         }
         return true;
+    }
+
+    private void storeOptions(TwinPushOptions options) {
+        ContentValues values = new ContentValues();
+        String previousApp = getAppId();
+        if (Strings.notEmpty(previousApp) && !Strings.equals(options.twinPushAppId, previousApp)) {
+            values.putNull(PREF_DEVICE_ID);
+            values.putNull(PREF_DEVICE_ALIAS);
+            values.putNull(PREF_REGISTRATION_HASH);
+        }
+        values.put(PREF_TWINPUSH_APP_ID, options.twinPushAppId);
+        values.put(PREF_TWINPUSH_API_KEY, options.twinPushApiKey);
+        values.put(PREF_REGISTRATION_MODE, options.registrationMode.getId());
+        values.put(PREF_PUSH_ACK_ENABLED, options.pushAckEnabled ? Boolean.TRUE : null);
+        values.put(PREF_PREFERRED_PLATFORM, options.preferredPlatform.toString());
+        values.put(PREF_SILENT_RECEIVER, options.silentPushReceiverClass == null
+                ? null : options.silentPushReceiverClass.getCanonicalName());
+        values.put(PREF_TWINPUSH_CUSTOM_HOST, options.serverHost);
+        if (options.serverHost == null) values.put(PREF_TWINPUSH_SUBDOMAIN, options.subdomain);
+        getPreferences().putAll(values);
     }
 
     @Override
@@ -718,21 +653,21 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
 
     private void setLastKnownLocation(Location location) {
         if (location != null) {
-            getSharedPreferences().edit().
-                    putFloat(PREF_LOCATION_LATITUDE, (float) location.getLatitude()).
-                    putFloat(PREF_LOCATION_LONGITUDE, (float) location.getLongitude()).
-                    putFloat(PREF_LOCATION_ALTITUDE, (float) location.getAltitude()).
-                    putFloat(PREF_LOCATION_ACCURACY, location.getAccuracy()).
-                    putLong(PREF_LOCATION_TIME, location.getTime()).
-                    putString(PREF_LOCATION_PROVIDER, location.getProvider()).
-                    apply();
+            ContentValues values = new ContentValues();
+            values.put(PREF_LOCATION_LATITUDE, (float) location.getLatitude());
+            values.put(PREF_LOCATION_LONGITUDE, (float) location.getLongitude());
+            values.put(PREF_LOCATION_ALTITUDE, (float) location.getAltitude());
+            values.put(PREF_LOCATION_ACCURACY, location.getAccuracy());
+            values.put(PREF_LOCATION_TIME, location.getTime());
+            values.put(PREF_LOCATION_PROVIDER, location.getProvider());
+            getPreferences().putAll(values);
         }
     }
 
     @Override
     public Location getLastKnownLocation() {
         Location location = null;
-        SharedPreferences pref = getSharedPreferences();
+        TwinPushPreferences pref = getPreferences();
         long time = pref.getLong(PREF_LOCATION_TIME, 0);
         if (time > 0) {
             float latitude = pref.getFloat(PREF_LOCATION_LATITUDE, 0);
@@ -772,102 +707,42 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
         return getDeviceId() != null;
     }
 
-    /* Security */
-
-    private String encrypt(String rawValue) {
-        if (rawValue != null) {
-            try {
-                return new StringEncrypter(getDeviceUDID()).encryptString(rawValue);
-            } catch (Exception e) {
-                Ln.e(e, "Error trying to encrypt string");
-            }
-        }
-        return null;
-    }
-
-    private String decrypt(String encryptedValue) {
-        if (encryptedValue != null) {
-            try {
-                return new StringEncrypter(getDeviceUDID()).decryptString(encryptedValue);
-            } catch (Exception e) {
-                Ln.e(e, "Error trying to decrypt string");
-            }
-        }
-        return null;
-    }
-
-    private void setSubdomain(String subdomain) {
-        getSharedPreferences().edit().putString(PREF_TWINPUSH_SUBDOMAIN, subdomain).apply();
-    }
-
     public String getSubdomain() {
-        return getSharedPreferences().getString(PREF_TWINPUSH_SUBDOMAIN, DEFAULT_SUBDOMAIN);
-    }
-
-    private void setServerHost(String serverHost) {
-        getSharedPreferences().edit().putString(PREF_TWINPUSH_CUSTOM_HOST, serverHost).apply();
+        return getPreferences().getString(PREF_TWINPUSH_SUBDOMAIN, DEFAULT_SUBDOMAIN);
     }
 
     public String getServerHost() {
-        return getSharedPreferences().getString(PREF_TWINPUSH_CUSTOM_HOST, String.format(DEFAULT_HOST, getSubdomain()));
-    }
-
-    private void setRegistrationHash(String registrationHash) {
-        getSharedPreferences().edit().putString(PREF_REGISTRATION_HASH, registrationHash).apply();
+        return getPreferences().getString(PREF_TWINPUSH_CUSTOM_HOST, String.format(DEFAULT_HOST, getSubdomain()));
     }
 
     private String getRegistrationHash() {
-        return getSharedPreferences().getString(PREF_REGISTRATION_HASH, null);
-    }
-
-    private void setRegistrationMode(@NonNull RegistrationMode registrationMode) {
-        getSharedPreferences().edit().putInt(PREF_REGISTRATION_MODE, registrationMode.getId()).apply();
+        return getPreferences().getString(PREF_REGISTRATION_HASH, null);
     }
 
     private RegistrationMode getRegistrationMode() {
-        return RegistrationMode.fromId(getSharedPreferences().
+        return RegistrationMode.fromId(getPreferences().
                 getInt(PREF_REGISTRATION_MODE, RegistrationMode.INTERNAL.getId())
         );
-    }
-
-    private void setPushAckEnabled(boolean pushAckEnabled) {
-        if (pushAckEnabled) {
-            getSharedPreferences().edit().putBoolean(PREF_PUSH_ACK_ENABLED, pushAckEnabled).apply();
-        } else {
-            getSharedPreferences().edit().remove(PREF_PUSH_ACK_ENABLED).apply();
-        }
     }
 
     @NonNull
     private Platform getPreferredPlatform() {
         try {
             return Platform.valueOf(
-                    getSharedPreferences().getString(PREF_PREFERRED_PLATFORM,
+                    getPreferences().getString(PREF_PREFERRED_PLATFORM,
                             Platform.ANDROID.toString()));
         } catch (Exception exception) {
             return Platform.ANDROID;
         }
     }
 
-    private void setPreferredPlatform(@NonNull Platform platform) {
-        getSharedPreferences().edit().putString(PREF_PREFERRED_PLATFORM, platform.toString()).apply();
-    }
-
     @Override
     public boolean isPushAckEnabled() {
-        return getSharedPreferences().getBoolean(PREF_PUSH_ACK_ENABLED, false);
-    }
-
-    private void setSilentReceiverClass(Class<? extends SilentPushReceiver> receiver) {
-        if (receiver != null) {
-            getSharedPreferences().edit().putString(PREF_SILENT_RECEIVER, receiver.getCanonicalName()).apply();
-        } else {
-            getSharedPreferences().edit().remove(PREF_SILENT_RECEIVER).apply();
-        }
+        return getPreferences().getBoolean(PREF_PUSH_ACK_ENABLED, false);
     }
 
     public Class<? extends SilentPushReceiver> getSilentReceiverClass() {
-        String className = getSharedPreferences().getString(PREF_SILENT_RECEIVER, null);
+        String className = getPreferences().getString(PREF_SILENT_RECEIVER, null);
         if (className != null) {
             try {
                 return Class.forName(className).asSubclass(SilentPushReceiver.class);

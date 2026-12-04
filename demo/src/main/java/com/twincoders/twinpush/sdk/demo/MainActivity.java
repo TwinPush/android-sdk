@@ -73,8 +73,8 @@ public class MainActivity extends ParentActivity {
         TwinPushOptions options = new TwinPushOptions();                // Initialize options
         options.twinPushAppId =     "2785b9d61574e029";                 // - APP ID
         options.twinPushApiKey =    "ef6943d309f14f0658794dd855aef410"; // - API Key
-        options.subdomain =         "samlpre";                              // - Application subdomain
-        options.certificatePinningKey = "tp-pinning-v1:uIWn8SNUi2Gixt0-gKCtX71fl3M2nTQqkAU7FrqFB3E";
+        options.subdomain =         "pre";                              // - Application subdomain
+        //options.certificatePinningKey = "tp-pinning-v1:uIWn8SNUi2Gixt0-gKCtX71fl3M2nTQqkAU7FrqFB3E";
         twinPush.setup(options);
 
         // Show previous values when present
