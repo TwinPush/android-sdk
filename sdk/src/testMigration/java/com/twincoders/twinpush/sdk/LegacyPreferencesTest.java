@@ -24,12 +24,12 @@ public class LegacyPreferencesTest {
     private static final String ENCODED_ALIAS = "EEeMqEfPF3gu8JLmyrJPgA==\n";
     private Context context;
     private SharedPreferences plain;
-    private LegacyPreferences reader;
+    private PreferenceMigration reader;
 
     @Before public void openLegacyStores() {
         context = RuntimeEnvironment.getApplication();
         plain = context.getSharedPreferences("TwinPushPrefs", Context.MODE_PRIVATE);
-        reader = new LegacyPreferences(context);
+        reader = new PreferenceMigration(context);
     }
 
     @Test public void recoversOldAliasUsingAndroidIdWhenNoCustomUdidWasSaved() throws Exception {

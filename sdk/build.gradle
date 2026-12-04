@@ -4,6 +4,10 @@ apply plugin: 'maven-publish'
 def libraryVersion = '3.9.1'
 def libraryVersionCode = 30901
 def libraryGroupId = 'com.github.twinpush'
+def sdkArtifacts = [
+        full: 'full', google: 'google',
+        fullNoCbc: 'full-nocbc', googleNoCbc: 'google-nocbc'
+]
 
 // Maven group and version
 version = libraryVersion
@@ -23,12 +27,21 @@ android {
 
     flavorDimensions = ["services"]
     productFlavors {
-        full {
-            dimension "services"
+        sdkArtifacts.keySet().each { flavor ->
+            create(flavor) { dimension "services" }
         }
-        google {
-            dimension "services"
-        }
+    }
+
+    ['full', 'google'].each { service ->
+        sourceSets.getByName(service).java.srcDir 'src/migration/java'
+        sourceSets.getByName("${service}NoCbc").java.srcDirs("src/${service}/java", 'src/noCbc/java')
+
+        def suffix = service.capitalize()
+        sourceSets.maybeCreate("test${suffix}").java.srcDir 'src/testMigration/java'
+        def migrationTests = sourceSets.maybeCreate("androidTest${suffix}")
+        migrationTests.java.srcDir 'src/androidTestMigration/java'
+        migrationTests.assets.srcDir 'src/androidTestMigration/assets'
+        sourceSets.maybeCreate("androidTest${suffix}NoCbc").java.srcDir 'src/androidTestNoCbc/java'
     }
 
     lintOptions {
@@ -51,15 +64,17 @@ android {
         }
     }
     publishing {
-        singleVariant("fullRelease") {
-            withSourcesJar()
-            withJavadocJar()
-        }
-        singleVariant("googleRelease") {
-            withSourcesJar()
-            withJavadocJar()
+        sdkArtifacts.keySet().each { flavor ->
+            singleVariant("${flavor}Release") {
+                withSourcesJar()
+                withJavadocJar()
+            }
         }
     }
+}
+
+configurations {
+    fullNoCbcImplementation.extendsFrom(fullImplementation)
 }
 
 dependencies {
@@ -83,24 +98,14 @@ dependencies {
 
 publishing {
     publications {
-        // Creates a Maven publication called "full".
-        full(MavenPublication) {
-            groupId = libraryGroupId
-            artifactId = "full"
-            version = libraryVersion
-            pom.packaging = "aar"
-            afterEvaluate {
-                from components.fullRelease
-            }
-        }
-        // Creates a Maven publication called "google".
-        google(MavenPublication) {
-            groupId = libraryGroupId
-            artifactId = "google"
-            version = libraryVersion
-            pom.packaging = "aar"
-            afterEvaluate {
-                from components.googleRelease
+        sdkArtifacts.each { flavor, artifact ->
+            create(flavor, MavenPublication) {
+                groupId = libraryGroupId
+                artifactId = artifact
+                version = libraryVersion
+                afterEvaluate {
+                    from components["${flavor}Release"]
+                }
             }
         }
     }

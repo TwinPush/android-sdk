@@ -46,7 +46,7 @@ final class TwinPushPreferences implements Closeable {
                     throw new SQLiteDatabaseCorruptException("Damaged TwinPush preferences");
                 });
         try {
-            LegacyPreferences legacy = new LegacyPreferences(context);
+            PreferenceMigration migration = new PreferenceMigration(context);
             TwinPushPreferences preferences;
             // Serialize key generation and migration across app processes.
             db.beginTransaction();
@@ -56,7 +56,7 @@ final class TwinPushPreferences implements Closeable {
                 preferences = new TwinPushPreferences(db, loadKey(version == 0));
                 if (version == 0) {
                     db.execSQL("CREATE TABLE preferences (name TEXT PRIMARY KEY NOT NULL, value BLOB NOT NULL)");
-                    for (Map.Entry<String, String> entry : legacy.read().entrySet()) {
+                    for (Map.Entry<String, String> entry : migration.read().entrySet()) {
                         preferences.write(entry.getKey(), entry.getValue());
                         if (!entry.getValue().equals(preferences.read(entry.getKey(), null))) {
                             throw new IllegalStateException("Cannot verify migrated TwinPush preference");
@@ -69,7 +69,7 @@ final class TwinPushPreferences implements Closeable {
                 db.endTransaction();
             }
             // A restart after commit can finish cleanup without importing stale values again.
-            legacy.clearAfterCommit();
+            migration.clearAfterCommit();
             return preferences;
         } catch (GeneralSecurityException | IOException | SQLiteException e) {
             db.close();

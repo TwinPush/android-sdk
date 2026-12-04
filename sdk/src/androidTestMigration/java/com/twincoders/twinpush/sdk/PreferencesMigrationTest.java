@@ -1,11 +1,8 @@
 package com.twincoders.twinpush.sdk;
 
 import android.content.Context;
-import android.content.ContextWrapper;
 import android.content.SharedPreferences;
-import android.database.sqlite.SQLiteDatabase;
 import android.util.Base64;
-import androidx.test.platform.app.InstrumentationRegistry;
 import com.twincoders.twinpush.sdk.entities.Platform;
 import com.twincoders.twinpush.sdk.entities.RegistrationInfo;
 import com.twincoders.twinpush.sdk.entities.TwinPushOptions;
@@ -14,11 +11,9 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.io.BufferedReader;
-import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
-import java.util.UUID;
 
 import static org.junit.Assert.*;
 
@@ -27,23 +22,7 @@ public class PreferencesMigrationTest {
     private SharedPreferences legacy;
 
     @Before public void createStorage() {
-        Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        String prefix = UUID.randomUUID().toString();
-        context = new ContextWrapper(target) {
-            @Override public Context getApplicationContext() {
-                return this;
-            }
-
-            @Override public File getNoBackupFilesDir() {
-                File dir = new File(target.getNoBackupFilesDir(), prefix);
-                if (!dir.isDirectory()) assertTrue(dir.mkdir());
-                return dir;
-            }
-
-            @Override public SharedPreferences getSharedPreferences(String name, int mode) {
-                return target.getSharedPreferences(prefix + name, mode);
-            }
-        };
+        context = new PreferencesTestContext();
         legacy = context.getSharedPreferences("TwinPushPrefsSec", Context.MODE_PRIVATE);
     }
 
@@ -160,28 +139,5 @@ public class PreferencesMigrationTest {
         sdk.unregister();
         assertFalse(sdk.isDeviceRegistered());
         assertNull(sdk.getDeviceAlias());
-    }
-
-    @Test public void freshInstallAuthenticatesValueAndPreferenceName() {
-        try (TwinPushPreferences store = TwinPushPreferences.open(context)) {
-            assertNull(store.getString("DEVICE_ID", null));
-            store.put("DEVICE_ID", "device");
-            store.put("DEVICE_ALIAS", "alias");
-            store.put("OPTION", true);
-            store.put("OPTION", null);
-            assertFalse(store.getBoolean("OPTION", false));
-            try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
-                    new File(context.getNoBackupFilesDir(), "twinpush-preferences.db").getPath(),
-                    null, SQLiteDatabase.OPEN_READWRITE)) {
-                db.execSQL("UPDATE preferences SET value = (SELECT value FROM preferences WHERE name = ?) WHERE name = ?",
-                        new Object[]{TwinPushPreferences.digest("DEVICE_ALIAS"), TwinPushPreferences.digest("DEVICE_ID")});
-            }
-            try {
-                store.getString("DEVICE_ID", null);
-                fail("Swapped ciphertext accepted");
-            } catch (IllegalStateException expected) {
-                assertEquals("alias", store.getString("DEVICE_ALIAS", null));
-            }
-        }
     }
 }

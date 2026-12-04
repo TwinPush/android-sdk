@@ -21,7 +21,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-final class LegacyPreferences {
+final class PreferenceMigration {
     // Frozen names in the CBC store. The names of key records depended on the device serial.
     private static final String[] VALUE_NAMES = {
             "REGISTRATION_HASH", "REGISTRATION_MODE", "DEVICE_ID", "DEVICE_UDID", "DEVICE_ALIAS",
@@ -35,7 +35,7 @@ final class LegacyPreferences {
     private final SharedPreferences encrypted;
     private final SharedPreferences plain;
 
-    LegacyPreferences(Context context) {
+    PreferenceMigration(Context context) {
         this.context = context;
         encrypted = context.getSharedPreferences("TwinPushPrefsSec", Context.MODE_PRIVATE);
         plain = context.getSharedPreferences("TwinPushPrefs", Context.MODE_PRIVATE);
