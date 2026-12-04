@@ -145,7 +145,7 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
                         Ln.d("Using registration mode: %s", registrationMode);
                         switch (registrationMode) {
                             case INTERNAL:
-                                launchRegistrationRequest(info);
+                                launchRegistrationRequest(info, deviceAlias);
                                 break;
                             case EXTERNAL:
                                 RegistrationIntentReceiver.launchExternalRegistrationIntent(getContext(), info);
@@ -156,7 +156,7 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
                         }
                     } else {
                         Ln.d("Registration info did not change since last registration");
-                        notifySuccess(deviceAlias);
+                        notifySuccess(newDeviceAlias);
                     }
                 });
             } else {
@@ -187,7 +187,7 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
         getPreferences().putAll(values);
     }
 
-    private void launchRegistrationRequest(final RegistrationInfo info) {
+    private void launchRegistrationRequest(final RegistrationInfo info, final String requestedAlias) {
         if (getApiKey() != null) {
             if (registerRequest != null) {
                 registerRequest.cancel();
@@ -203,8 +203,11 @@ public class DefaultTwinPushSDK extends TwinPushSDK implements LocationListener 
                                 }
 
                                 @Override
-                                public void onRegistrationSuccess(String deviceId, String deviceAlias) {
+                                public void onRegistrationSuccess(String deviceId, String serverAlias) {
                                     registerRequest = null;
+                                    if (requestedAlias == null && serverAlias != null) {
+                                        info.setDeviceAlias(serverAlias);
+                                    }
                                     DefaultTwinPushSDK.this.onRegistrationSuccess(deviceId, info);
                                 }
                             });

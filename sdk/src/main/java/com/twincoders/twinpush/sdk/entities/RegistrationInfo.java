@@ -17,6 +17,8 @@ import java.util.Locale;
 import java.util.Map;
 
 public class RegistrationInfo implements Serializable {
+    // Keep registration intents serialized by earlier SDK versions readable.
+    private static final long serialVersionUID = -7690152633686588604L;
 
     /* Platform for registration device */
     private Platform platform = Platform.ANDROID;
@@ -210,6 +212,11 @@ public class RegistrationInfo implements Serializable {
      */
     public String getDeviceAlias() {
         return deviceAlias;
+    }
+
+    /** Updates the alias used to persist a completed registration. */
+    public void setDeviceAlias(String deviceAlias) {
+        this.deviceAlias = deviceAlias;
     }
 
     /**
