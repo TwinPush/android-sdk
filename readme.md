@@ -770,10 +770,12 @@ An example resources file could be as following (e.g. `res/values/firebase.xml`)
 
 Earlier SDK versions used AES in Cipher Block Chaining (CBC) mode to encrypt preferences on the device. Starting with 3.10.0, all variants store preferences with AES-GCM. The `-nocbc` artifacts remove CBC from the SDK by omitting the legacy reader and the `StringEncrypter` utility.
 
-| Push services | With CBC migration | AES-GCM only |
-| --- | --- | --- |
-| Firebase | `com.github.twinpush.android-sdk:google:{version}` | `com.github.twinpush.android-sdk:google-nocbc:{version}` |
-| Firebase and Huawei HMS | `com.github.twinpush.android-sdk:full:{version}` | `com.github.twinpush.android-sdk:full-nocbc:{version}` |
+| Gradle dependency | Description |
+| --- | --- |
+| `com.github.twinpush.android-sdk:google:{version}` | Firebase. Migrates legacy preferences. |
+| `com.github.twinpush.android-sdk:google-nocbc:{version}` | Firebase. Reads AES-GCM preferences only. |
+| `com.github.twinpush.android-sdk:full:{version}` | Firebase and Huawei HMS. Migrates legacy preferences. |
+| `com.github.twinpush.android-sdk:full-nocbc:{version}` | Firebase and Huawei HMS. Reads AES-GCM preferences only. |
 
 The `google` and `full` variants migrate older preferences on first access. Devices that have already migrated keep their device ID, alias and settings when switching to `-nocbc`.
 
