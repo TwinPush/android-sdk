@@ -56,14 +56,9 @@ final class TwinPushPreferences implements Closeable {
                 preferences = new TwinPushPreferences(db, loadKey(version == 0));
                 if (version == 0) {
                     db.execSQL("CREATE TABLE preferences (name TEXT PRIMARY KEY NOT NULL, value BLOB NOT NULL)");
-                    for (Map.Entry<String, String> entry : migration.read().entrySet()) {
-                        preferences.write(entry.getKey(), entry.getValue());
-                        if (!entry.getValue().equals(preferences.read(entry.getKey(), null))) {
-                            throw new IllegalStateException("Cannot verify migrated TwinPush preference");
-                        }
-                    }
                     db.setVersion(1);
                 }
+                migration.migrateInto(preferences, version == 0);
                 db.setTransactionSuccessful();
             } finally {
                 db.endTransaction();
@@ -108,6 +103,16 @@ final class TwinPushPreferences implements Closeable {
 
     String getString(String name, String fallback) {
         return read(digest(name), fallback);
+    }
+
+    void importMissing(Map<String, String> entries) {
+        for (Map.Entry<String, String> entry : entries.entrySet()) {
+            if (read(entry.getKey(), null) != null) continue;
+            write(entry.getKey(), entry.getValue());
+            if (!entry.getValue().equals(read(entry.getKey(), null))) {
+                throw new IllegalStateException("Cannot verify migrated TwinPush preference");
+            }
+        }
     }
 
     private String read(String name, String fallback) {

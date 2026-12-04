@@ -85,6 +85,50 @@ public class PreferencesMigrationTest {
         }
     }
 
+    @Test public void existingGcmSettingsDoNotHideALaterLegacyRegistration() throws Exception {
+        try (TwinPushPreferences store = TwinPushPreferences.open(context)) {
+            store.put("TWINPUSH_APP_ID", "test-app");
+            store.put("PUSH_ACK_ENABLED", false);
+        }
+        seedLegacy();
+        DefaultTwinPushSDK sdk = new DefaultTwinPushSDK(context);
+        assertEquals("device-before-update", sdk.getDeviceId());
+        assertEquals("Álex de prueba", sdk.getDeviceAlias());
+        assertFalse(sdk.isPushAckEnabled());
+        assertTrue(legacy.getAll().isEmpty());
+        assertEquals("device-before-update", new DefaultTwinPushSDK(context).getDeviceId());
+
+        // A leftover copy of this exact registration must not undo an explicit sign-out.
+        sdk.unregister();
+        seedLegacy();
+        assertNull(new DefaultTwinPushSDK(context).getDeviceId());
+        assertTrue(legacy.getAll().isEmpty());
+    }
+
+    @Test public void aDifferentApplicationCannotInheritTheLegacyRegistration() throws Exception {
+        try (TwinPushPreferences store = TwinPushPreferences.open(context)) {
+            store.put("TWINPUSH_APP_ID", "another-app");
+        }
+        seedLegacy();
+        try (TwinPushPreferences store = TwinPushPreferences.open(context)) {
+            assertNull(store.getString("DEVICE_ID", null));
+            assertEquals("another-app", store.getString("TWINPUSH_APP_ID", null));
+            assertFalse(legacy.getAll().isEmpty());
+        }
+    }
+
+    @Test public void activeGcmRegistrationTakesPrecedenceOverAnUnimportedSource() throws Exception {
+        try (TwinPushPreferences store = TwinPushPreferences.open(context)) {
+            store.put("DEVICE_ID", "current-device");
+        }
+        seedLegacy();
+        DefaultTwinPushSDK sdk = new DefaultTwinPushSDK(context);
+        assertEquals("current-device", sdk.getDeviceId());
+        assertNull(sdk.getDeviceAlias());
+        sdk.unregister();
+        assertNull(new DefaultTwinPushSDK(context).getDeviceId());
+    }
+
     @Test public void plainPreferencesPreservePrecedenceAndTypes() throws Exception {
         seedLegacy();
         SharedPreferences plain = context.getSharedPreferences("TwinPushPrefs", Context.MODE_PRIVATE);

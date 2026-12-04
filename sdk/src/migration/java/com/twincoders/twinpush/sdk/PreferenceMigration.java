@@ -22,6 +22,7 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 final class PreferenceMigration {
+    private static final String LAST_LEGACY_REGISTRATION = "com.twincoders.twinpush.migration.lastRegistration";
     // Frozen names in the CBC store. The names of key records depended on the device serial.
     private static final String[] VALUE_NAMES = {
             "REGISTRATION_HASH", "REGISTRATION_MODE", "DEVICE_ID", "DEVICE_UDID", "DEVICE_ALIAS",
@@ -34,11 +35,49 @@ final class PreferenceMigration {
     private final Context context;
     private final SharedPreferences encrypted;
     private final SharedPreferences plain;
+    private boolean cleanup;
 
     PreferenceMigration(Context context) {
         this.context = context;
         encrypted = context.getSharedPreferences("TwinPushPrefsSec", Context.MODE_PRIVATE);
         plain = context.getSharedPreferences("TwinPushPrefs", Context.MODE_PRIVATE);
+    }
+
+    void migrateInto(TwinPushPreferences store, boolean newStore) throws GeneralSecurityException {
+        String source = registrationSource();
+        if (!newStore) {
+            if (source == null) return;
+            String previous = store.getString(LAST_LEGACY_REGISTRATION, null);
+            if (source.equals(previous)) {
+                // The import committed but the process may have stopped before cleanup.
+                cleanup = true;
+                return;
+            }
+            String superseded = "superseded:" + source;
+            if (superseded.equals(previous)) return;
+            if (store.getString("DEVICE_ID", null) != null) {
+                // Keep the active registration and do not resurrect this source after sign-out.
+                store.put(LAST_LEGACY_REGISTRATION, superseded);
+                return;
+            }
+        }
+
+        Map<String, String> values = read();
+        String currentApp = store.getString("TWINPUSH_APP_ID", null);
+        if (currentApp != null && !currentApp.equals(values.get(TwinPushPreferences.digest("TWINPUSH_APP_ID")))) {
+            return;
+        }
+        store.importMissing(values);
+        if (source != null) store.put(LAST_LEGACY_REGISTRATION, source);
+        cleanup = true;
+    }
+
+    private String registrationSource() {
+        // SecurePreferences writes a fresh IV on each registration, even for the same device ID.
+        Object plainId = plain.getAll().get("DEVICE_ID");
+        if (plainId != null) return TwinPushPreferences.digest("plain:" + plainId);
+        Object encryptedId = encrypted.getAll().get(TwinPushPreferences.digest("DEVICE_ID"));
+        return encryptedId == null ? null : TwinPushPreferences.digest("encrypted:" + encryptedId);
     }
 
     Map<String, String> read() throws GeneralSecurityException {
@@ -149,6 +188,7 @@ final class PreferenceMigration {
     }
 
     void clearAfterCommit() {
+        if (!cleanup) return;
         clear(encrypted);
         clear(plain);
     }
